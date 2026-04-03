@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>辛小埋养成计划 - 云端版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://imgcache.qq.com/qcloud/cloudbase-js-sdk/1.5.0/cloudbase.full.js"></script>
+</head>
+<body class="bg-slate-100 min-h-screen p-4 pb-20">
+
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
+        <div class="bg-indigo-600 p-6 text-white text-center">
+            <h1 class="text-2xl font-bold">辛小埋 (打工人)</h1>
+            <p id="day-display" class="text-indigo-200 mt-1">第 1 天</p>
+        </div>
+
+        <div class="p-6 space-y-4">
+            <div>
+                <div class="flex justify-between mb-1 text-sm font-medium">
+                    <span>⚡ 体力</span> <span id="val-stamina">70/100</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2">
+                    <div id="bar-stamina" class="bg-green-500 h-2 rounded-full transition-all" style="width: 70%"></div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4 text-sm">
+                <div class="bg-amber-50 p-3 rounded-lg border border-amber-100">
+                    <p class="text-gray-500">💰 金钱</p>
+                    <p id="val-gold" class="text-lg font-bold text-amber-600">3200</p>
+                </div>
+                <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                    <p class="text-gray-500">🚀 行动力</p>
+                    <p id="val-action" class="text-lg font-bold text-blue-600">35</p>
+                </div>
+            </div>
+
+            <div id="other-attrs" class="flex flex-wrap gap-2 text-xs text-gray-600">
+                <span class="px-2 py-1 bg-gray-100 rounded">智识: <b id="val-intel">72</b></span>
+                <span class="px-2 py-1 bg-gray-100 rounded">情绪: <b id="val-emo">28</b></span>
+                <span class="px-2 py-1 bg-gray-100 rounded">魅力: <b id="val-charm">55</b></span>
+            </div>
+        </div>
+
+        <div class="px-6 pb-6 space-y-2">
+            <h3 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">今日行动</h3>
+            <button onclick="doAction(1)" class="w-full py-3 bg-white border-2 border-indigo-500 text-indigo-600 rounded-xl font-bold hover:bg-indigo-50 transition">📱 回复消息 (+行动力)</button>
+            <button onclick="doAction(2)" class="w-full py-3 bg-white border-2 border-indigo-500 text-indigo-600 rounded-xl font-bold hover:bg-indigo-50 transition">📝 研究问题 (+智识)</button>
+            <button onclick="doAction(4)" class="w-full py-3 bg-green-500 text-white rounded-xl font-bold shadow-lg shadow-green-200">🧘 站立拉伸 (+体力/情绪)</button>
+        </div>
+
+        <div class="p-4 bg-indigo-50 border-t border-indigo-100 italic text-sm text-indigo-700">
+            💡 AI 建议：<span id="ai-advice">加载中...</span>
+        </div>
+    </div>
+
+    <div class="fixed bottom-4 left-0 right-0 px-4">
+        <button onclick="saveData()" class="max-w-md mx-auto block w-full py-3 bg-slate-800 text-white rounded-full font-bold shadow-2xl">☁️ 同步数据至云端</button>
+    </div>
+
+    <script>
+        // --- 1. 腾讯云初始化 ---
+        const app = cloudbase.init({
+            env: "你的环境ID" // 👈 记得换成你自己的环境ID
+        });
+        const db = app.database();
+        const auth = app.auth();
+
+        // --- 2. 游戏状态 ---
+        let player = {
+            day: 1,
+            stamina: 70,
+            gold: 3200,
+            action_power: 35,
+            intelligence: 72,
+            emotion: 28,
+            charm: 55,
+            daily_count: 0
+        };
+
+        // --- 3. 核心逻辑 ---
+        function updateUI() {
+            document.getElementById('val-stamina').innerText = `${player.stamina}/100`;
+            document.getElementById('bar-stamina').style.width = `${player.stamina}%`;
+            document.getElementById('val-gold').innerText = player.gold;
+            document.getElementById('val-action').innerText = player.action_power;
+            document.getElementById('val-intel').innerText = player.intelligence;
+            document.getElementById('val-emo').innerText = player.emotion;
+            document.getElementById('val-charm').innerText = player.charm;
+            document.getElementById('day-display').innerText = `第 ${player.day} 天`;
+            
+            // AI建议简易逻辑
+            let advice = "保持节奏！";
+            if(player.stamina < 30) advice = "体力太低了，快去拉伸！";
+            document.getElementById('ai-advice').innerText = advice;
+        }
+
+        async function doAction(id) {
+            if(player.stamina < 5) return alert("太累了，先休息吧！");
+            
+            if(id === 1) { player.stamina -= 2; player.action_power += 2; player.gold += 1; }
+            if(id === 2) { player.stamina -= 3; player.intelligence += 1; player.action_power += 2; }
+            if(id === 4) { player.stamina = Math.min(100, player.stamina + 5); player.emotion += 2; }
+            
+            player.daily_count++;
+            updateUI();
+        }
+
+        // --- 4. 云端同步逻辑 ---
+        async function saveData() {
+            try {
+                // 匿名登录以获取唯一标识
+                if (!auth.hasLoginState()) await auth.anonymousAuthProvider().signIn();
+                
+                const res = await db.collection("user_data").add({
+                    ...player,
+                    updateTime: db.serverDate()
+                });
+                alert("🎉 同步成功！手机打开也能继续玩。");
+            } catch (err) {
+                console.error(err);
+                alert("同步失败，请检查环境ID和权限设置。");
+            }
+        }
+
+        async function loadData() {
+            try {
+                if (!auth.hasLoginState()) await auth.anonymousAuthProvider().signIn();
+                const res = await db.collection("user_data").orderBy("updateTime", "desc").limit(1).get();
+                if (res.data.length > 0) {
+                    player = res.data[0];
+                    updateUI();
+                    console.log("已加载云端存档");
+                }
+            } catch (err) {
+                console.log("暂无云端数据");
+            }
+        }
+
+        // 初始化加载
+        window.onload = () => {
+            loadData();
+            updateUI();
+        };
+    </script>
+</body>
+</html>
